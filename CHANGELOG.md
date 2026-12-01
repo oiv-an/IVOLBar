@@ -2,6 +2,7 @@
 
 ## 0.1.5 — 2026-12-01
 
+- **Changed membership rule:** icons that fit *between* the divider │ and the arrow stay visible; everything else is hidden. Both markers are boundaries now and their order does not matter. Previously the divider alone split the bar and the arrow was only a toggle.
 - In-app updates from GitHub Releases (same scheme as VideoLog): daily check, «Что нового» window with notes of every newer release, «Обновить и перезапустить» swaps the app in place and relaunches. Menu: «Проверить обновления…».
 - Start at login and restart after a crash via a user LaunchAgent `pro.ivol.bar` (menu «Запускать при входе», on by default). Fixes IVOL Bar not running after a macOS update reboot.
 - Offer to move the app to /Applications when launched from elsewhere.

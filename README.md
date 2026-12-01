@@ -4,10 +4,10 @@
 
 [Русская документация](README.ru.md) · [Download](https://github.com/oiv-an/IVOLBar/releases/latest) · [Report an issue](https://github.com/oiv-an/IVOLBar/issues) · [MIT license](LICENSE)
 
-IVOL Bar is a small, open-source macOS menu bar utility written in Swift and Objective-C with AppKit. Arrange icons using the standard Command-drag gesture, then collapse the group between two markers.
+IVOL Bar is a small, open-source macOS menu bar utility written in Swift and Objective-C with AppKit. Arrange icons using the standard Command-drag gesture: whatever you collect between the two markers stays visible, everything else is hidden.
 
 ```text
-Always visible    │    Collapsible icons    ‹    Always visible
+Hidden icons    │    Always visible    ‹    Hidden icons
 ```
 
 > **Experimental — macOS 27, Apple Silicon.** Tested on macOS 27.0.1 (arm64). IVOL Bar uses an undocumented Apple framework. macOS updates can break it. The first release is ad-hoc signed, **not Developer ID signed or notarized**. It is not an App Store application.
@@ -18,11 +18,11 @@ Right-click the arrow → **«Сбросить настройки и расст�
 
 Reset releases hiding, clears IVOL Bar preferences and historical lists, and recreates the divider and arrow under fresh internal names so macOS places them as far left as it allows, as on a first launch. Icons of other applications are arranged by macOS and are not moved; permissions, the login item and diagnostic logs are kept.
 
-Then Command-drag the divider │ to the right of the icons you want hidden, so that everything left of it hides and everything right of it stays visible. Choose **«Закончить расстановку»** when done. Auto-hide stays paused across restarts until arrangement is finished or explicitly cancelled; afterward it is enabled with a five-second delay.
+Then Command-drag the icons you want to keep between the divider │ and the arrow. Choose **«Закончить расстановку»** when done. Auto-hide stays paused across restarts until arrangement is finished or explicitly cancelled; afterward it is enabled with a five-second delay.
 
 ## Features
 
-- Hide the group between a divider and an arrow; keep both sides visible.
+- Keep the icons between the divider and the arrow; hide everything outside that zone.
 - Click the arrow to collapse or expand.
 - Optional auto-hide after the pointer leaves the menu bar: 3, 5, 10 or 30 seconds.
 - Native menu bar icons: no separate replacement panel.
@@ -126,11 +126,11 @@ On an Apple Silicon Mac with the required toolchain:
 
 ## Usage
 
-**Left of the divider: hide. Right of the divider: keep visible.** The arrow is only a toggle, not a second boundary. No membership list needs saving.
+**Between │ and the arrow: keep visible. Outside: hide.** Both markers are boundaries and their order does not matter. No membership list needs saving.
 
 1. Expand using the arrow. For timer-free arrangement, choose **Настроить группу по расположению…**.
-2. Hold **⌘ Command** and drag important icons **right of │**.
-3. Leave other icons **left of │**. You can also move the divider with Command.
+2. Hold **⌘ Command** and drag important icons **between │ and the arrow**.
+3. Move the icons you want hidden outside that zone. Both markers can be dragged with Command too.
 4. Click the arrow, or **Закончить расстановку** (Finish arranging) if configuring. Identified third-party applications on the left are hidden; system items and IVOL Bar remain allowed.
 5. Click the divider, or right-click the arrow, to open the menu:
    - **Показать всё** — Show all.
@@ -152,12 +152,12 @@ Exiting or relaunching a known application does not expand the group. A new appl
 
 ## How it works and limitations
 
-IVOL Bar reads hosted geometry from MenuBarAgent using Accessibility, identifies the divider separately from the arrow, and uses private MenuBarClientCore to restrict selected applications on the left while allowing others.
+IVOL Bar reads hosted geometry from MenuBarAgent using Accessibility, identifies the divider and the arrow by their different widths, and uses private MenuBarClientCore to restrict applications whose icons fall outside the zone between them.
 
 Important limitations:
 
-- **Apps must run from /Applications.** macOS 27 matches allowed apps by their LaunchServices registration. An app running from another location (a VS Code extension folder, Xcode DerivedData, a build directory) is hidden even when it sits right of the divider. IVOL Bar lists such apps in its menu. Copy the app to /Applications and launch it from there.
-- **Per application, not per individual icon.** If any icon is right of the divider, the whole application remains allowed.
+- **Apps must run from /Applications.** macOS 27 matches allowed apps by their LaunchServices registration. An app running from another location (a VS Code extension folder, Xcode DerivedData, a build directory) is hidden even when its icon sits inside the zone. IVOL Bar lists such apps in its menu. Copy the app to /Applications and launch it from there.
+- **Per application, not per individual icon.** If any icon is inside the zone, the whole application remains visible.
 - System menu items are requested to remain visible; private system behavior may still differ between macOS versions.
 - Membership is calculated before each collapse from marker positions, without installation-path bindings. Old membership preferences are retained but ignored. The private macOS mechanism can still hide a conflicting application copy outside the group; expand to access it. Moving icons does not resolve system duplicate-copy conflicts.
 - Compatibility is not universal. Unexpected disappearing icons have been observed with some third-party utilities, including noTunes. Do not depend on IVOL Bar to keep a critical control visible without checking it yourself.
@@ -171,7 +171,7 @@ Use **Show all** or quit IVOL Bar to release its visibility restriction. Do not 
 
 | Symptom                                 | What to check                                                                                                         |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Nothing hides                           | Accessibility permission; divider left of arrow; third-party icons between them; last error in the menu               |
+| Nothing hides                           | Accessibility permission; third-party icons present outside the zone between │ and the arrow; last error in the menu  |
 | Auto-hide does not run                  | Enable it in the menu; move the pointer away; release mouse/Command; close the app's menu; allow the configured delay |
 | Icons unexpectedly disappear            | Is the app running from /Applications? Check the warning in IVOL Bar's menu; then duplicate installations             |
 | Permission stopped working after update | Keep the same app path and signing identity where possible; re-enable Accessibility in System Settings if necessary   |

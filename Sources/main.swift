@@ -105,8 +105,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         divider = NSStatusBar.system.statusItem(withLength: 18)
         divider.autosaveName = dividerName
         divider.button?.title = "│"
-        divider.button?.toolTip = "Слева от │ — скрывать, справа — оставлять видимым. Перемещение с ⌘."
-        arrow.button?.toolTip = "Скрыть/раскрыть значки слева от полоски. Стрелка не является границей. Правая кнопка — настройки."
+        divider.button?.toolTip = "Между │ и стрелкой значки остаются видимыми, остальные скрываются. Перемещение с ⌘."
+        arrow.button?.toolTip = "Скрыть/раскрыть значки вне зоны между │ и стрелкой. Правая кнопка — настройки."
         for item in [divider!, arrow!] {
             item.button?.target = self
             item.button?.action = #selector(clicked(_:))
@@ -285,9 +285,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let pairs = Dictionary(grouping: ownItems, by: \.display).compactMap { display, items -> (Int, CGRect, CGRect)? in
                 guard items.count == 2 else { return nil }
                 let sorted = items.sorted { $0.frame.width < $1.frame.width }
-                let left = sorted[0].frame, right = sorted[1].frame
-                guard right.width - left.width > 4 else { return nil }
-                return (display, left, right)
+                let divider = sorted[0].frame, arrow = sorted[1].frame
+                guard arrow.width - divider.width > 4 else { return nil }
+                return (display, divider, arrow)
             }
             guard let pair = pairs.max(by: { a, b in
                 (beforeHosted ?? []).filter { $0.display == a.0 }.count <
@@ -295,11 +295,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }) else {
                 DispatchQueue.main.async {
                     guard self.generation == token else { return }
-                    self.fail("Не удалось определить полоску │ в строке меню. Скрытие отменено; повторите после стабилизации экрана.", manual: manual)
+                    self.fail("Не удалось определить полоску │ и стрелку в строке меню. Скрытие отменено; повторите после стабилизации экрана.", manual: manual)
                 }
                 return
             }
-            let (display, left, right) = pair
+            let (display, divider, arrow) = pair
+            // Both markers are boundaries: whatever fits between them stays visible,
+            // everything else is hidden. Either marker may be the left one.
+            let zoneStart = min(divider.minX, arrow.minX) - 2
+            let zoneEnd = max(divider.maxX, arrow.maxX) + 2
             let activeItems = (beforeHosted ?? []).filter { $0.display == display }
             var scan = Scan()
             var outside = Set<String>()
@@ -313,13 +317,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     continue
                 }
                 // Boundaries and items now come from the same host window/display.
-                let middle = positions.allSatisfy { $0.maxX <= left.minX + 2 }
-                if middle { scan.hidden.insert(app.id) }
-                else {
+                // One icon inside the zone keeps the whole application allowed.
+                let inside = positions.contains { $0.minX >= zoneStart && $0.maxX <= zoneEnd }
+                if inside {
                     outside.insert(app.id)
                     if !app.path.hasPrefix("/Applications/") { scan.outsideApplications.append(app.name) }
+                } else {
+                    scan.hidden.insert(app.id)
                 }
-                scan.lines.append("\(middle ? "HIDE" : "KEEP") \(app.id) pid=\(app.pid) path=\(app.path) \(positions)")
+                scan.lines.append("\(inside ? "KEEP" : "HIDE") \(app.id) pid=\(app.pid) path=\(app.path) \(positions)")
             }
             scan.hidden.subtract(outside)
             // Use one coherent menu bar. Inactive/notched displays can retain
@@ -329,7 +335,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let result = scan
             DispatchQueue.main.async {
                 guard self.generation == token else { return }
-                self.log("Экран host=\(display); одна граница \(left); стрелка \(right) — только управление\n" + result.lines.joined(separator: "\n"))
+                self.log("Экран host=\(display); полоска \(divider); стрелка \(arrow); видимая зона \(zoneStart)…\(zoneEnd)\n" + result.lines.joined(separator: "\n"))
                 let names = Array(Set(result.outsideApplications)).sorted()
                 self.locationWarning = names.isEmpty ? "" : "Запущены не из /Applications, macOS скроет их всё равно: " + names.joined(separator: ", ")
                 if !names.isEmpty { self.log("ПРЕДУПРЕЖДЕНИЕ: \(self.locationWarning)") }
@@ -355,8 +361,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if captureGroup { configuringGroup = false }
             retryAfter = Date().addingTimeInterval(5)
             updateArrow()
-            log("Слева от полоски нет подтверждённых кандидатов: скрытие не применяется")
-            if manual { alert("На выбранной строке меню слева от полоски │ не найдены приложения с определяемым положением. Нужные значки переносите с ⌘ вправо от полоски, остальные оставляйте слева. Для расчёта используется экран с наибольшим числом обнаруженных элементов.") }
+            log("Вне зоны между │ и стрелкой нет подтверждённых кандидатов: скрытие не применяется")
+            if manual { alert("Вне зоны между полоской │ и стрелкой не найдены приложения с определяемым положением. Нужные значки переносите с ⌘ между │ и стрелкой, остальные — за их пределы. Для расчёта используется экран с наибольшим числом обнаруженных элементов.") }
             return
         }
         // Include owners hosted by MenuBarAgent even if Workspace omitted them.
@@ -395,7 +401,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func beginGroupConfiguration() {
         configuringGroup = true
         expand()
-        alert("Автоскрытие временно приостановлено. С ⌘ перенесите нужные значки вправо от полоски │. Всё, что слева, будет скрываться. Стрелка — только кнопка раскрытия, её положение не влияет на выбор. Затем выберите «Закончить расстановку».")
+        alert("Автоскрытие временно приостановлено. С ⌘ соберите нужные значки между полоской │ и стрелкой: всё, что окажется между ними, остаётся видимым, остальное будет скрываться. Сами │ и стрелку тоже можно перемещать. Затем выберите «Закончить расстановку».")
     }
     @objc func saveGroupConfiguration() { collapse(manual: true, captureGroup: true) }
     @objc func cancelGroupConfiguration() {
@@ -442,7 +448,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displaySettlesAfter = Date().addingTimeInterval(2)
         resetDeadline()
         log("Сброс: новые элементы \(dividerName)/\(arrowName) в левой части области; ожидание новой расстановки")
-        alert("Сброс выполнен. Полоска │ и стрелка встали заново в левой части своей области. Сейчас ничего не скрывается.\n\nС ⌘ перетащите полоску │ правее тех значков, которые должны скрываться (всё слева от неё скрывается, всё справа остаётся видимым). Затем выберите «Закончить расстановку».")
+        alert("Сброс выполнен. Полоска │ и стрелка встали заново в левой части своей области. Сейчас ничего не скрывается.\n\nС ⌘ соберите между │ и стрелкой значки, которые должны оставаться видимыми. Всё, что окажется вне этой зоны, будет скрываться. Затем выберите «Закончить расстановку».")
     }
     /// One explicit dialog with a direct link to the settings pane instead of the
     /// repeating system prompt, which macOS shows again after every denied attempt.
@@ -491,7 +497,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         resetDeadline()
     }
     @objc func instructions() {
-        alert("Скрываемые значки → │ → всегда видимые значки.\n\nРаскройте всё стрелкой. С ⌘ перенесите нужные значки вправо от полоски, остальные оставьте слева. Нажмите стрелку — левая часть скроется. Стрелка не является второй границей и может стоять с любой стороны. Список отдельно сохранять не нужно.\n\nДля расстановки без таймера выберите «Настроить группу по расположению…», затем «Закончить расстановку». Системные значки и IVOL Bar остаются доступными. Если хотя бы один значок приложения справа, всё приложение остаётся разрешённым. При неизвестном положении скрытие этого приложения не применяется.")
+        alert("│ … всегда видимые значки … стрелка. Что между ними — остаётся, всё остальное скрывается.\n\nРаскройте всё стрелкой. С ⌘ соберите нужные значки между полоской │ и стрелкой, остальные вынесите за их пределы. Нажмите стрелку — всё вне зоны скроется. Полоску и стрелку тоже можно перемещать, порядок между ними не важен. Список отдельно сохранять не нужно.\n\nДля расстановки без таймера выберите «Настроить группу по расположению…», затем «Закончить расстановку». Системные значки и IVOL Bar остаются доступными. Если хотя бы один значок приложения попал в зону, всё приложение остаётся видимым. При неизвестном положении скрытие этого приложения не применяется.")
     }
     @objc func toggleAuto() {
         autoHide.toggle()
