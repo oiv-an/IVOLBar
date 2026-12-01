@@ -37,7 +37,12 @@ rm -rf "$APP"
 mkdir -p "$DIST"
 IVOL_BUILD_DIR="$DIST" IVOL_SIGN_IDENTITY="$IDENTITY" /bin/zsh "$ROOT/build.sh"
 [[ "$(lipo -archs "$APP/Contents/MacOS/IVOLBar")" == arm64 ]] || { print -u2 'Not arm64'; exit 1; }
-codesign -dv "$APP" 2>&1 | grep -q 'flags=0x10000(runtime)' || { print -u2 'Hardened runtime missing'; exit 1; }
+# Keep the output in a variable: piping into `grep -q` exits early and trips pipefail.
+SIGNING="$(codesign -dv "$APP" 2>&1)"
+if [[ "$SIGNING" != *'flags=0x10000(runtime)'* ]]; then
+  print -u2 'Hardened runtime missing'
+  exit 1
+fi
 
 echo "== Notarize (profile $NOTARY_PROFILE)"
 SUBMIT="$DIST/notarize-$(version).zip"
