@@ -105,8 +105,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         divider = NSStatusBar.system.statusItem(withLength: 18)
         divider.autosaveName = dividerName
         divider.button?.title = "│"
-        divider.button?.toolTip = "Между │ и стрелкой значки остаются видимыми, остальные скрываются. Перемещение с ⌘."
-        arrow.button?.toolTip = "Скрыть/раскрыть значки вне зоны между │ и стрелкой. Правая кнопка — настройки."
+        divider.button?.toolTip = zoneRule + " Перемещение с ⌘."
+        arrow.button?.toolTip = "Скрыть или раскрыть выбранные значки. Правая кнопка — настройки."
         for item in [divider!, arrow!] {
             item.button?.target = self
             item.button?.action = #selector(clicked(_:))
@@ -300,8 +300,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             let (display, divider, arrow) = pair
-            // Both markers are boundaries: whatever fits between them stays visible,
-            // everything else is hidden. Either marker may be the left one.
+            // Both markers are boundaries. Either marker may be the left one.
+            // hideInsideZone == false (default): what fits between them stays visible.
+            // hideInsideZone == true: the zone is the collapsible group instead.
+            let hideInside = self.hideInsideZone
             let zoneStart = min(divider.minX, arrow.minX) - 2
             let zoneEnd = max(divider.maxX, arrow.maxX) + 2
             let activeItems = (beforeHosted ?? []).filter { $0.display == display }
@@ -317,15 +319,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     continue
                 }
                 // Boundaries and items now come from the same host window/display.
-                // One icon inside the zone keeps the whole application allowed.
+                // One icon on the kept side keeps the whole application allowed.
                 let inside = positions.contains { $0.minX >= zoneStart && $0.maxX <= zoneEnd }
-                if inside {
+                let keep = hideInside ? !inside : inside
+                if keep {
                     outside.insert(app.id)
                     if !app.path.hasPrefix("/Applications/") { scan.outsideApplications.append(app.name) }
                 } else {
                     scan.hidden.insert(app.id)
                 }
-                scan.lines.append("\(inside ? "KEEP" : "HIDE") \(app.id) pid=\(app.pid) path=\(app.path) \(positions)")
+                scan.lines.append("\(keep ? "KEEP" : "HIDE") \(app.id) pid=\(app.pid) path=\(app.path) \(positions)")
             }
             scan.hidden.subtract(outside)
             // Use one coherent menu bar. Inactive/notched displays can retain
@@ -335,7 +338,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let result = scan
             DispatchQueue.main.async {
                 guard self.generation == token else { return }
-                self.log("Экран host=\(display); полоска \(divider); стрелка \(arrow); видимая зона \(zoneStart)…\(zoneEnd)\n" + result.lines.joined(separator: "\n"))
+                self.log("Экран host=\(display); полоска \(divider); стрелка \(arrow); зона \(zoneStart)…\(zoneEnd) — \(hideInside ? "скрываемая" : "видимая")\n" + result.lines.joined(separator: "\n"))
                 let names = Array(Set(result.outsideApplications)).sorted()
                 self.locationWarning = names.isEmpty ? "" : "Запущены не из /Applications, macOS скроет их всё равно: " + names.joined(separator: ", ")
                 if !names.isEmpty { self.log("ПРЕДУПРЕЖДЕНИЕ: \(self.locationWarning)") }
@@ -361,8 +364,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if captureGroup { configuringGroup = false }
             retryAfter = Date().addingTimeInterval(5)
             updateArrow()
-            log("Вне зоны между │ и стрелкой нет подтверждённых кандидатов: скрытие не применяется")
-            if manual { alert("Вне зоны между полоской │ и стрелкой не найдены приложения с определяемым положением. Нужные значки переносите с ⌘ между │ и стрелкой, остальные — за их пределы. Для расчёта используется экран с наибольшим числом обнаруженных элементов.") }
+            log("Нет подтверждённых кандидатов на скрытие: правило не применяется")
+            if manual { alert("Приложения с определяемым положением на скрываемой стороне не найдены.\n\n\(zoneRule)\n\n\(zoneAdvice) Для расчёта используется экран с наибольшим числом обнаруженных элементов.") }
             return
         }
         // Include owners hosted by MenuBarAgent even if Workspace omitted them.
@@ -401,7 +404,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func beginGroupConfiguration() {
         configuringGroup = true
         expand()
-        alert("Автоскрытие временно приостановлено. С ⌘ соберите нужные значки между полоской │ и стрелкой: всё, что окажется между ними, остаётся видимым, остальное будет скрываться. Сами │ и стрелку тоже можно перемещать. Затем выберите «Закончить расстановку».")
+        alert("Автоскрытие временно приостановлено. \(zoneRule)\n\n\(zoneAdvice) Сами │ и стрелку тоже можно перемещать. Затем выберите «Закончить расстановку».")
     }
     @objc func saveGroupConfiguration() { collapse(manual: true, captureGroup: true) }
     @objc func cancelGroupConfiguration() {
@@ -448,7 +451,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displaySettlesAfter = Date().addingTimeInterval(2)
         resetDeadline()
         log("Сброс: новые элементы \(dividerName)/\(arrowName) в левой части области; ожидание новой расстановки")
-        alert("Сброс выполнен. Полоска │ и стрелка встали заново в левой части своей области. Сейчас ничего не скрывается.\n\nС ⌘ соберите между │ и стрелкой значки, которые должны оставаться видимыми. Всё, что окажется вне этой зоны, будет скрываться. Затем выберите «Закончить расстановку».")
+        alert("Сброс выполнен. Полоска │ и стрелка встали заново в левой части своей области. Сейчас ничего не скрывается.\n\n\(zoneRule)\n\n\(zoneAdvice) Затем выберите «Закончить расстановку».")
     }
     /// One explicit dialog with a direct link to the settings pane instead of the
     /// repeating system prompt, which macOS shows again after every denied attempt.
@@ -496,8 +499,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuOpen = false
         resetDeadline()
     }
+    /// Short description of the current zone rule, reused by every explanatory text.
+    var zoneRule: String {
+        hideInsideZone
+            ? "Значки между полоской │ и стрелкой скрываются, всё за пределами этой зоны остаётся видимым."
+            : "Значки между полоской │ и стрелкой остаются видимыми, всё за пределами этой зоны скрывается."
+    }
+    var zoneAdvice: String {
+        hideInsideZone
+            ? "С ⌘ соберите между │ и стрелкой значки, которые нужно скрывать; нужные постоянно вынесите за пределы зоны."
+            : "С ⌘ соберите между │ и стрелкой значки, которые должны оставаться видимыми; остальные вынесите за пределы зоны."
+    }
     @objc func instructions() {
-        alert("│ … всегда видимые значки … стрелка. Что между ними — остаётся, всё остальное скрывается.\n\nРаскройте всё стрелкой. С ⌘ соберите нужные значки между полоской │ и стрелкой, остальные вынесите за их пределы. Нажмите стрелку — всё вне зоны скроется. Полоску и стрелку тоже можно перемещать, порядок между ними не важен. Список отдельно сохранять не нужно.\n\nДля расстановки без таймера выберите «Настроить группу по расположению…», затем «Закончить расстановку». Системные значки и IVOL Bar остаются доступными. Если хотя бы один значок приложения попал в зону, всё приложение остаётся видимым. При неизвестном положении скрытие этого приложения не применяется.")
+        alert("\(zoneRule)\n\nРаскройте всё стрелкой. \(zoneAdvice) Нажмите стрелку — скрываемая часть свернётся. Полоску и стрелку тоже можно перемещать, порядок между ними не важен. Список отдельно сохранять не нужно.\n\nРежим меняется в меню: «Между │ и стрелкой» → «Оставлять видимыми» или «Скрывать».\n\nДля расстановки без таймера выберите «Настроить группу по расположению…», затем «Закончить расстановку». Системные значки и IVOL Bar остаются доступными. Решение принимается для приложения целиком: достаточно одного его значка на видимой стороне. При неизвестном положении скрытие этого приложения не применяется.")
     }
     @objc func toggleAuto() {
         autoHide.toggle()
@@ -506,6 +520,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log("Автоскрытие=\(autoHide)")
     }
     @objc func setDelay(_ sender: NSMenuItem) { defaults.set(Double(sender.tag), forKey: "delay"); resetDeadline() }
+    /// false (default): keep what is between the markers. true: hide what is between them.
+    var hideInsideZone: Bool { defaults.bool(forKey: "hideInsideZone") }
+    @objc func setZoneMode(_ sender: NSMenuItem) {
+        let hideInside = sender.tag == 1
+        guard hideInside != hideInsideZone else { return }
+        defaults.set(hideInside, forKey: "hideInsideZone")
+        divider.button?.toolTip = zoneRule + " Перемещение с ⌘."
+        expand()  // The previous selection no longer matches the new rule.
+        log("Режим зоны: \(hideInside ? "скрывать то, что между метками" : "оставлять то, что между метками")")
+    }
     @objc func toggleLaunchAtLogin() {
         let enabled = !defaults.bool(forKey: "launchAtLogin")
         defaults.set(enabled, forKey: "launchAtLogin")
@@ -543,6 +567,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = defaults.integer(forKey: "delay") == seconds ? .on : .off
         }
         delay.submenu = sub; menu.addItem(delay)
+        let zone = NSMenuItem(title: "Между │ и стрелкой", action: nil, keyEquivalent: "")
+        let zoneMenu = NSMenu()
+        for (title, tag) in [("Оставлять видимыми", 0), ("Скрывать", 1)] {
+            let item = zoneMenu.addItem(withTitle: title, action: #selector(setZoneMode(_:)), keyEquivalent: "")
+            item.tag = tag
+            item.target = self
+            item.state = (hideInsideZone ? 1 : 0) == tag ? .on : .off
+        }
+        zone.submenu = zoneMenu; menu.addItem(zone)
         let login = add("Запускать при входе", #selector(toggleLaunchAtLogin))
         login.state = defaults.bool(forKey: "launchAtLogin") ? .on : .off
         menu.addItem(.separator())

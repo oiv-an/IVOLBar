@@ -22,7 +22,7 @@ Then Command-drag the icons you want to keep between the divider │ and the arr
 
 ## Features
 
-- Keep the icons between the divider and the arrow; hide everything outside that zone.
+- Keep the icons between the divider and the arrow; hide everything outside that zone. The submenu **«Между │ и стрелкой»** can invert this, so the zone becomes the hidden group instead.
 - Click the arrow to collapse or expand.
 - Optional auto-hide after the pointer leaves the menu bar: 3, 5, 10 or 30 seconds.
 - Native menu bar icons: no separate replacement panel.
@@ -126,7 +126,7 @@ On an Apple Silicon Mac with the required toolchain:
 
 ## Usage
 
-**Between │ and the arrow: keep visible. Outside: hide.** Both markers are boundaries and their order does not matter. No membership list needs saving.
+**Between │ and the arrow: keep visible. Outside: hide.** Both markers are boundaries and their order does not matter. No membership list needs saving. To invert the rule, use **«Между │ и стрелкой» → «Скрывать»**: then the zone holds the icons you want hidden and everything outside stays visible.
 
 1. Expand using the arrow. For timer-free arrangement, choose **Настроить группу по расположению…**.
 2. Hold **⌘ Command** and drag important icons **between │ and the arrow**.
@@ -136,6 +136,7 @@ On an Apple Silicon Mac with the required toolchain:
    - **Показать всё** — Show all.
    - **Автоскрытие после ухода мыши** — Auto-hide after the pointer leaves.
    - **Задержка** — Delay: 3, 5, 10 or 30 seconds; default 5.
+   - **Между │ и стрелкой** — What the zone means: **«Оставлять видимыми»** (default) or **«Скрывать»**.
    - **Запускать при входе** — Start at login (LaunchAgent `pro.ivol.bar`); on by default.
    - **Проверить обновления…** / **Обновить до x.y.z…** — Check for updates, or open the release notes of the version already found.
    - **Разрешить управление интерфейсом…** — Open the Accessibility pane; shown only while the permission is missing.
