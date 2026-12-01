@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5 — 2026-12-01
+
+- In-app updates from GitHub Releases (same scheme as VideoLog): daily check, «Что нового» window with notes of every newer release, «Обновить и перезапустить» swaps the app in place and relaunches. Menu: «Проверить обновления…».
+- Start at login and restart after a crash via a user LaunchAgent `pro.ivol.bar` (menu «Запускать при входе», on by default). Fixes IVOL Bar not running after a macOS update reboot.
+- Offer to move the app to /Applications when launched from elsewhere.
+- Builds are signed with Developer ID + hardened runtime; `scripts/release.sh` notarizes and produces `IVOL-Bar-<ver>-macOS-arm64.zip` for the updater. Upgrading from an ad-hoc/locally signed build requires granting Accessibility once more: remove the stale entry and add the app again, because the permission is tied to the signature.
+- Replace the repeating system Accessibility prompt with one explicit dialog that opens the settings pane. New menu items: «Разрешить управление интерфейсом…» (only while the permission is missing) and «Перезапустить IVOL Bar».
+- Rotate the diagnostic log at 8 MB (previous file kept as `IVOLBar.log.1`); per-scan logging had grown it to 90 MB.
+
 ## 0.1.4 — 2026-10-13
 
 - Use one divider: hide identified applications on its left, keep applications on its right. The arrow is only a toggle; its position does not affect membership. Historical membership is ignored.

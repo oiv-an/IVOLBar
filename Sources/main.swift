@@ -68,7 +68,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let duplicates = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "pro.ivol.bar")
         guard duplicates.count <= 1 else { NSApp.terminate(nil); return }
-        defaults.register(defaults: ["autoHide": false, "delay": 5.0])
+        if MainActor.assumeIsolated({ AppMover.moveIfNeeded() }) { exit(0) }
+        defaults.register(defaults: ["autoHide": false, "delay": 5.0, "launchAtLogin": true])
         autoHide = defaults.bool(forKey: "autoHide")
         configuringGroup = defaults.bool(forKey: "configuringGroup")
         createStatusItems()
@@ -81,6 +82,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         displaySettlesAfter = Date().addingTimeInterval(5)
         resetDeadline()
+        Autostart.apply(enabled: defaults.bool(forKey: "launchAtLogin"))
+        MainActor.assumeIsolated {
+            let updater = Updater.shared
+            updater.log = { [weak self] in self?.log($0) }
+            updater.beforeExit = { [weak self] in
+                if let a = self?.assertion { IVReleaseVisibility(a) }
+            }
+            updater.start()
+        }
     }
 
     func createStatusItems() {
@@ -146,6 +156,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = try? handle.seekToEnd()
             try? handle.write(contentsOf: data)
         }
+        rotateLogIfNeeded()
+    }
+    /// A per-scan diagnostic log grows by megabytes a day (90 MB by 2026-12-01).
+    /// Keep one previous file and start fresh instead of filling the disk.
+    private func rotateLogIfNeeded() {
+        guard let size = try? FileManager.default.attributesOfItem(atPath: logURL.path)[.size] as? Int,
+              size > 8 * 1024 * 1024 else { return }
+        let previous = logURL.appendingPathExtension("1")
+        try? FileManager.default.removeItem(at: previous)
+        try? FileManager.default.moveItem(at: logURL, to: previous)
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
     }
     func updateArrow() { arrow.button?.title = busy ? "…" : (assertion == nil ? "‹" : "›") }
     func resetDeadline() { deadline = Date().addingTimeInterval(max(2, defaults.double(forKey: "delay"))) }
@@ -231,11 +252,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard AXIsProcessTrusted() else {
-            if manual {
-                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-                _ = AXIsProcessTrustedWithOptions(opts)
-            }
-            fail("Разрешите IVOL Bar управление интерфейсом в настройках конфиденциальности macOS. Затем повторите нажатие стрелки.", manual: manual)
+            fail("Нет разрешения «Универсальный доступ». Откройте его в меню IVOL Bar.", manual: false)
+            if manual { requestAccessibility() }
             return
         }
         guard IVVisibilityAvailable() else {
@@ -414,6 +432,41 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log("Сброшены настройки и собственные позиции IVOL Bar; ожидание новой расстановки")
         alert("Сброс выполнен. С ⌘ перенесите Cataloger и другие нужные значки вправо от полоски │, скрываемые оставьте слева. Затем выберите «Закончить расстановку». До этого значки не будут автоматически сворачиваться.")
     }
+    /// One explicit dialog with a direct link to the settings pane instead of the
+    /// repeating system prompt, which macOS shows again after every denied attempt.
+    @objc func requestAccessibility() {
+        if AXIsProcessTrusted() {
+            alert("Разрешение «Универсальный доступ» уже выдано. Нажмите стрелку, чтобы скрыть значки.")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "IVOL Bar нужен «Универсальный доступ»"
+        a.informativeText = "Настройки → Конфиденциальность и безопасность → Универсальный доступ.\n\nЕсли IVOL Bar уже есть в списке, удалите строку кнопкой «−» и добавьте заново кнопкой «+»: приложение подписано новым сертификатом, и старое разрешение больше не действует. Путь: /Applications/IVOL Bar.app\n\nПосле включения выберите в меню «Перезапустить IVOL Bar»."
+        a.addButton(withTitle: "Открыть настройки")
+        a.addButton(withTitle: "Позже")
+        menuOpen = true
+        let response = a.runModal()
+        menuOpen = false
+        resetDeadline()
+        guard response == .alertFirstButtonReturn else { return }
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    /// Restart through launchd when our agent is loaded, otherwise relaunch the bundle.
+    @objc func restart() {
+        expand()
+        log("Перезапуск по запросу пользователя")
+        let path = Bundle.main.bundlePath
+        let command = Autostart.isLoaded
+            ? "/bin/launchctl kickstart -k gui/$(id -u)/\(Autostart.label)"
+            : "sleep 1; /usr/bin/open '\(path.replacingOccurrences(of: "'", with: "'\\''"))'"
+        Autostart.run("/bin/sh", ["-c", "nohup /bin/sh -c \"\(command)\" >/dev/null 2>&1 &"])
+        NSApp.terminate(nil)
+    }
     func alert(_ message: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -435,6 +488,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log("Автоскрытие=\(autoHide)")
     }
     @objc func setDelay(_ sender: NSMenuItem) { defaults.set(Double(sender.tag), forKey: "delay"); resetDeadline() }
+    @objc func toggleLaunchAtLogin() {
+        let enabled = !defaults.bool(forKey: "launchAtLogin")
+        defaults.set(enabled, forKey: "launchAtLogin")
+        Autostart.apply(enabled: enabled)
+        log("Запуск при входе=\(enabled)")
+    }
+    @objc func checkUpdates() { MainActor.assumeIsolated { Updater.shared.openAvailable() } }
     @objc func reveal() { expand() }
     @objc func openLog() { NSWorkspace.shared.open(logURL) }
     @objc func quit() { expand(); NSApp.terminate(nil) }
@@ -465,9 +525,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = defaults.integer(forKey: "delay") == seconds ? .on : .off
         }
         delay.submenu = sub; menu.addItem(delay)
+        let login = add("Запускать при входе", #selector(toggleLaunchAtLogin))
+        login.state = defaults.bool(forKey: "launchAtLogin") ? .on : .off
         menu.addItem(.separator())
+        let newVersion = MainActor.assumeIsolated { Updater.shared.available?.version }
+        _ = add(newVersion.map { "Обновить до \($0)…" } ?? "Проверить обновления… (версия \(Updater.currentVersion))", #selector(checkUpdates))
+        if !AXIsProcessTrusted() {
+            _ = add("Разрешить управление интерфейсом…", #selector(requestAccessibility))
+        }
         _ = add("Как пользоваться", #selector(instructions))
         _ = add("Открыть диагностику", #selector(openLog))
+        _ = add("Перезапустить IVOL Bar", #selector(restart))
         _ = add("Сбросить настройки и расстановку IVOL Bar…", #selector(resetSettings))
         if !lastError.isEmpty { let item = NSMenuItem(title: "Последняя ошибка: \(lastError)", action: nil, keyEquivalent: ""); menu.addItem(item) }
         if !locationWarning.isEmpty { menu.addItem(NSMenuItem(title: locationWarning, action: nil, keyEquivalent: "")) }

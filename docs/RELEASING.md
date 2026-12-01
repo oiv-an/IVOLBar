@@ -15,9 +15,15 @@ Releases are built locally on **Apple Silicon, macOS 27**, with the macOS 27 SDK
 
 GitHub's automatic source archives contain tracked files, not your local build tree. The release ZIP contains only the app, MIT license and installation note. The packaging script keeps its temporary output under the ignored `dist/` directory for inspection; clean it up manually only when no longer needed.
 
-### Future Developer ID releases
+### Developer ID releases (0.1.5 and later, used for the in-app updater)
 
-Use your own valid Apple Developer ID identity and Apple's current distribution/notarization workflow. The build script's optional identity setting alone is **not** a complete Developer ID release pipeline. Never store credentials or signing assets in the repository. Changing the signing identity may affect Accessibility permission on existing installations.
+```sh
+/bin/zsh scripts/release.sh          # build → Developer ID + hardened runtime → notarize → staple → zip
+/bin/zsh scripts/release.sh finish   # if notarization outlived the wait
+gh release create v<version> dist/IVOL-Bar-<version>-macOS-arm64.zip --repo oiv-an/IVOLBar
+```
+
+`IDENTITY` must be your own Developer ID Application certificate and `NOTARY_PROFILE` a `notarytool` keychain profile; never store credentials or signing assets in the repository. The in-app updater looks for a release asset whose name ends in `-macOS-arm64.zip` and verifies the bundle identifier and `CFBundleShortVersionString` before swapping the app, so the tag, the version in [build.sh](../build.sh) and the asset name must match. Use the same identity for local builds, otherwise every update resets the Accessibility permission.
 
 ## Русский
 
@@ -31,4 +37,4 @@ Use your own valid Apple Developer ID identity and Apple's current distribution/
 - Опубликуйте коммит, тег и GitHub Release с ZIP, контрольной суммой, требованиями, предупреждением о подписи и ограничениями.
 - Скачайте опубликованный архив и сравните контрольную сумму; проверьте доступность документации и лицензии.
 
-Скрипт ничего не устанавливает и не загружает на GitHub. Apple Developer ID и нотарификация требуют отдельного процесса; включение имени сертификата в сборке само по себе его не заменяет.
+Скрипт ничего не устанавливает и не загружает на GitHub. Для выпуска с Developer ID и нотарификацией есть [scripts/release.sh](../scripts/release.sh); публикация выполняется отдельно командой `gh release create`. Версия в [build.sh](../build.sh), тег и имя архива `IVOL-Bar-<версия>-macOS-arm64.zip` должны совпадать: встроенное обновление ищет архив с этим суффиксом и проверяет идентификатор и версию перед заменой приложения.

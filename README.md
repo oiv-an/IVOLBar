@@ -42,19 +42,24 @@ Older macOS versions are not supported. Availability of the private framework is
 
 ## Install the release
 
-1. Download `IVOL-Bar-0.1.4-macos-arm64.zip` and `SHA256SUMS.txt` from [Releases](https://github.com/oiv-an/IVOLBar/releases/latest).
+1. Download `IVOL-Bar-0.1.5-macOS-arm64.zip` and its `.sha256` file from [Releases](https://github.com/oiv-an/IVOLBar/releases/latest).
 2. Optionally verify the archive in the download folder:
 
    ```sh
-   shasum -a 256 -c SHA256SUMS.txt
+   shasum -a 256 -c IVOL-Bar-0.1.5-macOS-arm64.zip.sha256
    ```
 
 3. Unzip it and move **IVOL Bar.app** into **Applications**. Do not run it directly inside the downloaded archive or keep multiple running copies.
-4. Open the app. Since the release is not notarized, macOS may refuse the first launch. Only if you trust the downloaded source, use **System Settings → Privacy & Security → Open Anyway** when macOS offers it, then confirm. Do not disable Gatekeeper globally. If your Mac or organization does not permit this, build from source instead.
-5. Grant **IVOL Bar** access in **System Settings → Privacy & Security → Accessibility** when prompted. Depending on your macOS language/version, the label may differ. If the arrow reports missing permission, enable it there and click the arrow again.
+4. Open the app. Releases from 0.1.5 on are signed with a Developer ID and notarized, so macOS opens them without extra confirmation.
+5. Grant **IVOL Bar** access in **System Settings → Privacy & Security → Accessibility**. The menu item **Разрешить управление интерфейсом…** opens that pane directly. The permission is bound to the app's signature: when you replace an older ad-hoc build, remove its stale entry with **−** and add `/Applications/IVOL Bar.app` again with **+**.
 6. Arrange the markers and icons as described below. **Auto-hide is off for a new profile**, so you can arrange icons first; turn it on in the menu when ready.
 
-No installer, administrator script or background launch agent is included. Launch at login is not configured automatically; you may add the installed app in **System Settings → General → Login Items** yourself.
+The app installs a user LaunchAgent `pro.ivol.bar` that starts it at login and restarts it after a crash, so it keeps working after a macOS update reboot. Turn this off with **Запускать при входе** in the menu, or remove it manually:
+
+```sh
+launchctl bootout gui/$(id -u)/pro.ivol.bar
+rm ~/Library/LaunchAgents/pro.ivol.bar.plist
+```
 
 ## Build from source
 
@@ -106,17 +111,18 @@ To build into a separate directory:
 IVOL_BUILD_DIR="$PWD/build/custom" /bin/zsh build.sh
 ```
 
-A self-signed development certificate does **not** make downloads trusted on other Macs. Developer ID distribution requires a suitable Apple certificate, appropriate signing settings and a separate notarization process; this repository does not automate that process. Never commit private keys or certificates. Changing signing identity, or replacing an ad-hoc build, can require granting Accessibility permission again.
+A self-signed development certificate does **not** make downloads trusted on other Macs. Never commit private keys or certificates. Changing signing identity, or replacing an ad-hoc build, can require granting Accessibility permission again. Use the same identity for local builds and releases so the permission survives in-app updates.
 
 ### Package a release locally
 
 On an Apple Silicon Mac with the required toolchain:
 
 ```sh
-/bin/zsh scripts/package-release.sh
+/bin/zsh scripts/package-release.sh   # ad-hoc ZIP + SHA-256 in dist/0.1.5/, nothing installed
+/bin/zsh scripts/release.sh           # Developer ID + notarized ZIP for the in-app updater
 ```
 
-This makes a fresh, ad-hoc-signed build and writes a ZIP and SHA-256 checksum to `dist/0.1.4/`. It neither installs the result nor uploads anything. See [release checklist](docs/RELEASING.md).
+`scripts/release.sh` needs your own Developer ID identity (`IDENTITY`) and a `notarytool` keychain profile (`NOTARY_PROFILE`). Publishing is a separate manual step. See [release checklist](docs/RELEASING.md).
 
 ## Usage
 
@@ -130,8 +136,12 @@ This makes a fresh, ad-hoc-signed build and writes a ZIP and SHA-256 checksum to
    - **Показать всё** — Show all.
    - **Автоскрытие после ухода мыши** — Auto-hide after the pointer leaves.
    - **Задержка** — Delay: 3, 5, 10 or 30 seconds; default 5.
+   - **Запускать при входе** — Start at login (LaunchAgent `pro.ivol.bar`); on by default.
+   - **Проверить обновления…** / **Обновить до x.y.z…** — Check for updates, or open the release notes of the version already found.
+   - **Разрешить управление интерфейсом…** — Open the Accessibility pane; shown only while the permission is missing.
    - **Как пользоваться** — Instructions.
    - **Открыть диагностику** — Open local diagnostics.
+   - **Перезапустить IVOL Bar** — Restart.
    - **Завершить IVOL Bar** — Quit.
 
 The application UI currently uses Russian labels; this guide includes their English equivalents.
@@ -172,9 +182,9 @@ Local logs are in **Library/Logs/IVOLBar.log inside your user folder**. Preferen
 
 ## Update and uninstall
 
-**Update:** quit IVOL Bar, replace the app in Applications with the new version, then open it. Do not remove preferences or rearrange icons. Keep the same installation path. A different signature may require renewing Accessibility permission. Keep a copy of the previous app if you want to roll back.
+**Update:** IVOL Bar checks [Releases](https://github.com/oiv-an/IVOLBar/releases/latest) once a day and shows the release notes. **Обновить и перезапустить** downloads the archive, verifies its bundle identifier and version, replaces the app in place and relaunches it. **Проверить обновления…** checks on demand. Preferences and icon arrangement are kept. Manual updates still work: quit IVOL Bar, replace the app in Applications, open it again.
 
-**Uninstall:** quit IVOL Bar and move its app from Applications to Trash. If you manually added a Login Item, remove it there. Existing preferences and local logs are intentionally retained; uninstalling does not reset other applications' icon positions.
+**Uninstall:** quit IVOL Bar, remove its LaunchAgent (`launchctl bootout gui/$(id -u)/pro.ivol.bar` and `rm ~/Library/LaunchAgents/pro.ivol.bar.plist`), then move the app from Applications to Trash. Existing preferences and local logs are intentionally retained; uninstalling does not reset other applications' icon positions.
 
 ## Contributing
 
