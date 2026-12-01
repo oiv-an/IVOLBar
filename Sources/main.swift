@@ -93,11 +93,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// macOS 27 remembers a status item's place by its autosave name and ignores a written
+    /// position for a name it already knows. A reset therefore has to use fresh names.
+    var itemGeneration: Int { defaults.integer(forKey: "itemGeneration") }
+    var arrowName: String { itemGeneration == 0 ? "IVOLBar.arrow" : "IVOLBar.arrow.\(itemGeneration)" }
+    var dividerName: String { itemGeneration == 0 ? "IVOLBar.divider" : "IVOLBar.divider.\(itemGeneration)" }
+
     func createStatusItems() {
         arrow = NSStatusBar.system.statusItem(withLength: 26)
-        arrow.autosaveName = "IVOLBar.arrow"
+        arrow.autosaveName = arrowName
         divider = NSStatusBar.system.statusItem(withLength: 18)
-        divider.autosaveName = "IVOLBar.divider"
+        divider.autosaveName = dividerName
         divider.button?.title = "│"
         divider.button?.toolTip = "Слева от │ — скрывать, справа — оставлять видимым. Перемещение с ⌘."
         arrow.button?.toolTip = "Скрыть/раскрыть значки слева от полоски. Стрелка не является границей. Правая кнопка — настройки."
@@ -209,8 +215,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         expand()
         // Removing/recreating one item can overwrite the other's saved position.
         // Snapshot both before touching either, then restore before assigning names.
-        let positionKeys = ["NSStatusItem Preferred Position IVOLBar.arrow",
-                            "NSStatusItem Preferred Position IVOLBar.divider"]
+        let positionKeys = ["NSStatusItem Preferred Position \(arrowName)",
+                            "NSStatusItem Preferred Position \(dividerName)"]
         let positions = positionKeys.compactMap { key in defaults.object(forKey: key).map { (key, $0) } }
         for item in [arrow!, divider!] {
             item.autosaveName = nil
@@ -401,7 +407,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let confirmation = NSAlert()
         confirmation.alertStyle = .warning
         confirmation.messageText = "Сбросить IVOL Bar?"
-        confirmation.informativeText = "Будут удалены настройки IVOL Bar. Все значки раскроются.\n\nНа macOS 27 положение стрелки и полоски хранит сама система, поэтому на строке меню они могут остаться на прежних местах. Положения других приложений и разрешения macOS не изменятся. После сброса перенесите нужные значки вправо от │ и выберите «Закончить расстановку». До этого автоскрытие приостановлено, в том числе после перезапуска. Затем задержка составит 5 секунд."
+        confirmation.informativeText = "Будут удалены настройки IVOL Bar. Все значки раскроются, а полоска │ и стрелка встанут заново в левой части своей области строки меню, как при первом запуске.\n\nПоложения значков других приложений и разрешения macOS не меняются: их расстановкой управляет сама система. После сброса ничего не скрывается — перетащите с ⌘ полоску │ правее тех значков, которые нужно скрывать, и выберите «Закончить расстановку». До этого автоскрытие приостановлено, в том числе после перезапуска. Затем задержка составит 5 секунд."
         confirmation.addButton(withTitle: "Отмена")
         confirmation.addButton(withTitle: "Сбросить")
         menuOpen = true
@@ -419,18 +425,24 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         arrow = nil
         divider = nil
         // Clear after removal: AppKit can write positions while removing an item.
+        let generation = itemGeneration + 1
         defaults.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "pro.ivol.bar")
+        defaults.set(generation, forKey: "itemGeneration")
         defaults.set(true, forKey: "autoHide")
         defaults.set(5.0, forKey: "delay")
         defaults.set(true, forKey: "introduced")
+        // A preferred position counts points from the right edge, so a large value means
+        // "as far left as the system allows". Unused names accept it; known names do not.
+        defaults.set(9000.0, forKey: "NSStatusItem Preferred Position \(dividerName)")
+        defaults.set(8800.0, forKey: "NSStatusItem Preferred Position \(arrowName)")
         configuringGroup = true
         autoHide = true
         lastError = ""
         createStatusItems()
         displaySettlesAfter = Date().addingTimeInterval(2)
         resetDeadline()
-        log("Сброшены настройки и собственные позиции IVOL Bar; ожидание новой расстановки")
-        alert("Сброс выполнен. С ⌘ перенесите Cataloger и другие нужные значки вправо от полоски │, скрываемые оставьте слева. Затем выберите «Закончить расстановку». До этого значки не будут автоматически сворачиваться.")
+        log("Сброс: новые элементы \(dividerName)/\(arrowName) в левой части области; ожидание новой расстановки")
+        alert("Сброс выполнен. Полоска │ и стрелка встали заново в левой части своей области. Сейчас ничего не скрывается.\n\nС ⌘ перетащите полоску │ правее тех значков, которые должны скрываться (всё слева от неё скрывается, всё справа остаётся видимым). Затем выберите «Закончить расстановку».")
     }
     /// One explicit dialog with a direct link to the settings pane instead of the
     /// repeating system prompt, which macOS shows again after every denied attempt.

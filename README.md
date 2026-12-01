@@ -16,9 +16,9 @@ Always visible    │    Collapsible icons    ‹    Always visible
 
 Right-click the arrow → **«Сбросить настройки и расстановку IVOL Bar…»** → **«Сбросить»**. Cancel leaves preferences unchanged.
 
-Reset releases hiding, clears IVOL Bar preferences and historical lists, and recreates its arrow/divider. On macOS 27 the system itself keeps their positions, so they may reappear in the same places. It does not clear other apps' positions, macOS permissions, login items or diagnostic logs.
+Reset releases hiding, clears IVOL Bar preferences and historical lists, and recreates the divider and arrow under fresh internal names so macOS places them as far left as it allows, as on a first launch. Icons of other applications are arranged by macOS and are not moved; permissions, the login item and diagnostic logs are kept.
 
-Command-drag icons you want to keep to the right of │, then choose **«Закончить расстановку»**. Auto-hide stays paused across restarts until arrangement is finished or explicitly cancelled; afterward it is enabled with a five-second delay.
+Then Command-drag the divider │ to the right of the icons you want hidden, so that everything left of it hides and everything right of it stays visible. Choose **«Закончить расстановку»** when done. Auto-hide stays paused across restarts until arrangement is finished or explicitly cancelled; afterward it is enabled with a five-second delay.
 
 ## Features
 

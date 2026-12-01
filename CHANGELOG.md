@@ -8,6 +8,7 @@
 - Builds are signed with Developer ID + hardened runtime; `scripts/release.sh` notarizes and produces `IVOL-Bar-<ver>-macOS-arm64.zip` for the updater. Upgrading from an ad-hoc/locally signed build requires granting Accessibility once more: remove the stale entry and add the app again, because the permission is tied to the signature.
 - Replace the repeating system Accessibility prompt with one explicit dialog that opens the settings pane. New menu items: «Разрешить управление интерфейсом…» (only while the permission is missing) and «Перезапустить IVOL Bar».
 - Rotate the diagnostic log at 8 MB (previous file kept as `IVOLBar.log.1`); per-scan logging had grown it to 90 MB.
+- Make reset actually move the markers: macOS 27 remembers a status item's place by its autosave name and ignores a written position for a name it already knows, so reset now recreates the divider and arrow under fresh names (`IVOLBar.divider.N`) placed as far left as the system allows. Icons of other applications are still arranged by macOS and are not moved.
 
 ## 0.1.4 — 2026-10-13
 
